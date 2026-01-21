@@ -5,7 +5,7 @@ from typing import Final
 
 from dotenv import load_dotenv
 
-load_dotenv()
+load_dotenv(override=False)
 
 
 def _require_env(name: str) -> str:
