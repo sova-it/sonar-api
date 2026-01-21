@@ -1,0 +1,13 @@
+.pytest_cache/
+__pycache__/
+.env
+*.pyc
+venv/
+*.sqlite3
+
+# Local dev-only files (should not be pushed)
+connection_dev.py
+main_dev.py
+athlete_routes_dev.py
+../../venv/
+venv/

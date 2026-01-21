@@ -1,0 +1,30 @@
+// For format details, see https://aka.ms/devcontainer.json. For config options, see the
+// README at: https://github.com/devcontainers/templates/tree/main/src/java
+{
+    "name": "Sonar-API Container",
+    // Or use a Dockerfile or Docker Compose file. More info: https://containers.dev/guide/dockerfile
+    "build": {
+        "dockerfile": "Containerfile",
+        "context": "."
+    },
+    "customizations": {
+        "vscode": {
+            "extensions": [
+                "ms-python.python",
+                "ms-python.vscode-pylance",
+                "ms-python.autopep8",
+                "mongodb.mongodb-vscode"
+            ]
+        }
+    },
+    "features":{
+        "ghcr.io/devcontainers/features/python:1": {
+            "version": "3.13.11"
+        },
+        "ghcr.io/devcontainers-extra/features/fish-apt-get:1": {},
+        "ghcr.io/devcontainers-extra/features/starship:1": {}
+    },
+    "containerUser": "vscode",
+    "remoteUser": "vscode",
+    "postCreateCommand": "sudo sed -i -e 's/\r$//' .devcontainer/postCreateCommand.sh && bash ./.devcontainer/postCreateCommand.sh"
+}
