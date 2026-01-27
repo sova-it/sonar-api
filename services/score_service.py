@@ -89,7 +89,7 @@ class ScoreService:
             )
 
         # Check if recorder has appropriate role
-        allowed_roles = ["admin", "event_staff", "coordinator"]
+        allowed_roles = ["admin", "event_staff", "coordinator", "volunteer"]
         if recorder.get("role") not in allowed_roles:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,

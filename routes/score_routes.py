@@ -1,7 +1,7 @@
 from bson import ObjectId
 from data.score import AthleteScoreEntrySchema, ScoreSchema, ScoreUpdateSchema
 from dependencies import get_score_service
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Response
 from fastapi.responses import JSONResponse
 from services.score_service import ScoreService
 
@@ -57,16 +57,16 @@ async def delete_score(
 
 @router.post("/athlete")
 async def enter_athlete_score(
+    response: Response,
     payload: AthleteScoreEntrySchema,
     service: ScoreService = Depends(get_score_service),
+    
 ):
 
     result = await service.enter_athlete_score(payload)
     
     # Determine status code based on whether it was created or updated
     status_code = status.HTTP_201_CREATED if result.get("created") else status.HTTP_200_OK
+    response.status_code = status_code
     
-    return JSONResponse(
-        status_code=status_code,
-        content=result,
-    )
+    return result
