@@ -71,11 +71,31 @@ After installing Ubuntu, you will be prompted to create a username and password 
 
 **2. Install and Configure Docker**
 
-Once inside Ubuntu, we want to download and configure Docker. If you're on Windows 11 or using a native installation of Linux, you may follow these commands:
+Once inside Ubuntu, we want to download and configure Docker. If you're on Windows 11 or using a native installation of Linux, you may follow these commands to install the latest version of docker:
 
 ```bash
 sudo apt update && sudo apt upgrade
-sudo apt install docker.io
+
+# Update package index and install prerequisites
+sudo apt update
+sudo apt install ca-certificates curl gnupg lsb-release
+
+# Add Docker's official GPG key
+sudo install -m 0755 -d /etc/apt/keyrings
+curl -fsSL https://download.docker.com/linux/ubuntu/gpg | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+sudo chmod a+r /etc/apt/keyrings/docker.gpg
+
+# Set up the Docker repository
+echo \
+  "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu \
+  $(lsb_release -cs) stable" | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+
+# Install Docker Engine
+sudo apt update
+sudo apt install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+
+# Verify installation
+sudo docker --version
 ```
 
 Then on Windows 11 and Linux we want to make sure the service will start automatically:
@@ -98,7 +118,7 @@ sudo usermod -aG docker $USER
     - In VSCode, press `Ctrl+Shift+P` and select `WSL: Connect to WSL`
     - Clone your repo inside the Repos folder, or navigate to an existing project folder
 3. Once connected to WSL, you should be prompted to install the [Dev Containers extension](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers)
-4. When prompted, click "Reopen in Container" (or use Command Palette: `Dev Containers: Reopen in Container`)
+4. When prompted, click "Reopen in Container" (or use Command Palette `Ctrl+Shift+P`: `Dev Containers: Reopen in Container`)
 
 #### macOS (& Windows Docker Desktop)
 
@@ -106,7 +126,7 @@ For macOS users, Docker Desktop is the recommended approach. Windows users who p
 
 **Pre-reqs**
 
-The devcontainer uses Starship for a better shell prompt that provides you with more information. It requires a Nerd Font to use.
+The devcontainer uses Starship for a better shell prompt that provides more information. It requires a Nerd Font to use.
 
 On macOS, install using Homebrew:
 ```bash
@@ -119,20 +139,22 @@ On Windows, use PowerShell:
 winget install JetBrainsMono.NerdFont
 ```
 
-Then in VSCode: Settings → `Terminal > Integrated: Font Family` → set to `JetBrainsMono Nerd Font`
+If you do not have Homebrew installed, you can go to the [Nerd Font Website](https://www.nerdfonts.com/font-downloads) and manually install one of your choice.
+
+Then in VSCode: `Settings → Terminal > Integrated: Font Family` → set to `JetBrainsMono Nerd Font` or your nerd font of choice.
 
 **1. Install Docker Desktop**
 
 Download and install Docker Desktop:
-- **macOS**: Download from [Docker Desktop for Mac](https://www.docker.com/products/docker-desktop)
+- **macOS**: Download from [Docker Desktop](https://www.docker.com/products/docker-desktop)
   - For Apple Silicon (M1/M2/M3): Download the ARM64 version
   - For Intel Macs: Download the AMD64 version
-- **Windows**: Download from [Docker Desktop for Windows](https://www.docker.com/products/docker-desktop)
+- **Windows**: Download from [Docker Desktop](https://www.docker.com/products/docker-desktop) for Windows.
 
 After installation:
 1. Launch Docker Desktop
 2. Sign in with your Docker account (create one if needed)
-3. Wait for Docker to start (whale icon in system tray/menu bar should be steady)
+3. Wait for Docker to start (whale icon in system tray/menu bar should appear)
 
 **2. Verify Docker Installation**
 
@@ -199,13 +221,15 @@ pip install -r requirements.txt
 Create a `.env` file in the project root directory with the following variables:
 
 ```env
-MONGO_URI=mongodb://localhost:27017
-DB_NAME=sonar_db
+MONGO_URI=mongodb://{url}
+API_URL=127.0.0.1:8000
+DB_NAME={sonar_db}
 ```
 
 Update the values according to your MongoDB setup:
 - `MONGO_URI`: Your MongoDB connection string
 - `DB_NAME`: The name of your database
+- `API_URL`: For production use to allow cors. Set this to local host in your dev environment.
 
 ### Run the Application
 
@@ -335,6 +359,7 @@ docker rm sonar-api
 When running the container, ensure these environment variables are set:
 - `MONGO_URI` - MongoDB connection string
 - `DB_NAME` - Database name
+- `API_URL` - Internal frontend url for cors configuration
 - `PORT` (optional) - Server port (defaults to 8000)
 
 For production deployments, these are configured in Azure Web App settings.

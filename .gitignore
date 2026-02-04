@@ -11,3 +11,4 @@ main_dev.py
 athlete_routes_dev.py
 ../../venv/
 venv/
+.hypothesis/
