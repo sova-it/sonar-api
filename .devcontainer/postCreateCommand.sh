@@ -1,24 +1,10 @@
 #!/bin/bash
 set -e
 
-
-mkdir -p ~/.config
+mkdir -p "$HOME/.config/fish"
 cp .devcontainer/.config/starship.toml ~/.config/starship.toml
 
-USER_SHELL=$(basename "$SHELL")
-
-case "$USER_SHELL" in
-  fish)
-    mkdir -p ~/.config/fish/conf.d
-    echo 'starship init fish | source' > ~/.config/fish/conf.d/starship.fish
-    ;;
-  zsh)
-    echo 'eval "$(starship init zsh)"' >> ~/.zshrc
-    ;;
-  bash|sh)
-    echo 'eval "$(starship init bash)"' >> ~/.bashrc
-    ;;
-esac
+echo 'starship init fish | source' >> "$HOME/.config/fish/config.fish"
 
 # --- Install Python requirements if pip exists ---
 if command -v pip3 >/dev/null 2>&1; then

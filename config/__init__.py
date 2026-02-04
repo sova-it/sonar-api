@@ -17,5 +17,6 @@ def _require_env(name: str) -> str:
 
 MONGO_URI: Final[str] = _require_env("MONGO_URI")
 DB_NAME: Final[str] = _require_env("DB_NAME")
+API_URL: Final[str] = _require_env("API_URL")
 
-__all__ = ["MONGO_URI", "DB_NAME"]
+__all__ = ["MONGO_URI", "DB_NAME", "API_URL"]
