@@ -46,6 +46,16 @@ class UserRepository:
         user["_id"] = str(user["_id"])
         return user
 
+    async def get_user_by_linked_athlete_id(
+        self, linked_athlete_id: str
+    ) -> Mapping[str, Any] | None:
+        identifier = linked_athlete_id.strip()
+        if not identifier:
+            return None
+
+        doc = await self._collection.find_one({"linked_athlete_id": identifier})
+        return {**doc, "_id": str(doc["_id"])} if doc else None
+
     async def is_user_registered_for_event(self, user_id: str, event_id: str) -> bool:
         if not ObjectId.is_valid(user_id):
             return False

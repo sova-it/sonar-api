@@ -25,6 +25,7 @@ class CheckinService:
 
     async def create_checkin(self, payload: CheckinSchema):
         doc = self._prepare_checkin_doc(payload)
+        doc["user_id"] = await self._resolve_checkin_user_id(doc)
         return await self.repo.insert_checkin(doc)
 
     async def update_checkin(self, checkin_id: str, updates: CheckoutSchema):
@@ -37,6 +38,7 @@ class CheckinService:
 
     async def check_in_event(self, payload: CheckinSchema):
         doc = self._prepare_checkin_doc(payload)
+        doc["user_id"] = await self._resolve_checkin_user_id(doc)
         await self._validate_checkin(doc, CheckinTarget.EVENT)
         return await self._insert_if_new(
             doc,
@@ -47,6 +49,7 @@ class CheckinService:
 
     async def check_in_subevent(self, payload: CheckinSchema):
         doc = self._prepare_checkin_doc(payload)
+        doc["user_id"] = await self._resolve_checkin_user_id(doc)
         await self._validate_checkin(doc, CheckinTarget.SUBEVENT)
         return await self._insert_if_new(
             doc,
@@ -60,6 +63,26 @@ class CheckinService:
         doc["checkin_time"] = doc.get("checkin_time") or datetime.utcnow()
         doc["updated_at"] = doc.get("updated_at") or datetime.utcnow()
         return doc
+
+    async def _resolve_checkin_user_id(self, doc: Dict[str, Any]) -> str:
+        user_id = doc.get("user_id")
+        if user_id:
+            user = await self.user_repo.get_user(user_id)
+            if user:
+                doc.pop("qr_value", None)
+                return user_id
+
+        qr_value = doc.get("qr_value") or user_id
+        if qr_value:
+            user = await self.user_repo.get_user_by_linked_athlete_id(qr_value)
+            if user:
+                doc.pop("qr_value", None)
+                return user["_id"]
+
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User was not found.",
+        )
 
     async def _validate_checkin(self, doc: Dict[str, Any], target: CheckinTarget):
         await self._ensure_user_exists(doc["user_id"])

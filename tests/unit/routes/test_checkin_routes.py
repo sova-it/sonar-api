@@ -16,6 +16,7 @@ def _checkin_payload():
         "subevent_id": None,
         "task_id": None,
         "user_id": str(ObjectId()),
+        "qr_value": None,
         "checkin_time": now,
         "checkout_time": None,
         "method": "QR",
@@ -109,6 +110,27 @@ def test_event_check_in_new_returns_201(client):
 
     assert response.status_code == 201
     assert response.json() == {"message": "Welcome", "checkin_id": "chk123"}
+
+
+def test_event_check_in_accepts_qr_value_payload(client):
+    service = AsyncMock()
+    service.check_in_event.return_value = {
+        "created": True,
+        "message": "Welcome",
+        "checkin_id": "chk123",
+    }
+    app.dependency_overrides[get_checkin_service] = lambda: service
+
+    payload = _checkin_payload()
+    payload["user_id"] = None
+    payload["qr_value"] = "SOVA-123"
+
+    response = client.post("/checkins/event", json=payload)
+
+    assert response.status_code == 201
+    forwarded_payload = service.check_in_event.await_args.args[0]
+    assert forwarded_payload.user_id is None
+    assert forwarded_payload.qr_value == "SOVA-123"
 
 
 def test_subevent_check_in_existing_returns_200(client):

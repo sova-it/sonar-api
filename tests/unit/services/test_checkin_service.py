@@ -23,7 +23,8 @@ def _build_payload(data: dict[str, Any]) -> CheckinSchema:
         event_id=data["event_id"],
         subevent_id=data["subevent_id"],
         task_id=data["task_id"],
-        user_id=data["user_id"],
+        user_id=data.get("user_id"),
+        qr_value=data.get("qr_value"),
         checkin_time=data["checkin_time"],
         checkout_time=None,
         method=data["method"],
@@ -115,6 +116,107 @@ def test_check_in_event_rejects_existing_entry() -> None:
         "message": "User is already checked in for this event.",
     }
     checkin_service.repo.insert_checkin.assert_not_called()
+
+
+def test_check_in_event_resolves_user_from_qr_value() -> None:
+    checkin_service = _build_service()
+    resolved_user_id = "507f1f77bcf86cd799439011"
+    payload = _build_payload(
+        {
+            "type_id": "event",
+            "event_id": "event-1",
+            "subevent_id": None,
+            "task_id": None,
+            "user_id": None,
+            "qr_value": "SOVA-123",
+            "checkin_time": datetime.now(tz=timezone.utc),
+            "method": "QR",
+            "by": "actor-1",
+            "meta": None,
+        }
+    )
+    checkin_service.user_repo.get_user.return_value = {"_id": resolved_user_id}
+    checkin_service.user_repo.get_user_by_linked_athlete_id.return_value = {
+        "_id": resolved_user_id
+    }
+    checkin_service.event_repo.get_event.return_value = {"_id": "event-1"}
+    checkin_service.user_repo.is_user_registered_for_event.return_value = True
+    checkin_service.user_repo.user_has_role.return_value = True
+    checkin_service.repo.find_existing_event_checkin.return_value = None
+    checkin_service.repo.insert_checkin.return_value = "new-checkin-id"
+
+    result = asyncio.run(checkin_service.check_in_event(payload))
+
+    assert result["created"] is True
+    checkin_service.user_repo.get_user_by_linked_athlete_id.assert_awaited_once_with(
+        "SOVA-123"
+    )
+    inserted_doc = checkin_service.repo.insert_checkin.await_args.args[0]
+    assert inserted_doc["user_id"] == resolved_user_id
+
+
+def test_check_in_event_resolves_linked_athlete_id_from_user_id_field() -> None:
+    checkin_service = _build_service()
+    resolved_user_id = "507f1f77bcf86cd799439011"
+    payload = _build_payload(
+        {
+            "type_id": "event",
+            "event_id": "event-1",
+            "subevent_id": None,
+            "task_id": None,
+            "user_id": "SOVA-123",
+            "checkin_time": datetime.now(tz=timezone.utc),
+            "method": "QR",
+            "by": "actor-1",
+            "meta": None,
+        }
+    )
+    checkin_service.user_repo.get_user.side_effect = [None, {"_id": resolved_user_id}]
+    checkin_service.user_repo.get_user_by_linked_athlete_id.return_value = {
+        "_id": resolved_user_id
+    }
+    checkin_service.event_repo.get_event.return_value = {"_id": "event-1"}
+    checkin_service.user_repo.is_user_registered_for_event.return_value = True
+    checkin_service.user_repo.user_has_role.return_value = True
+    checkin_service.repo.find_existing_event_checkin.return_value = None
+    checkin_service.repo.insert_checkin.return_value = "new-checkin-id"
+
+    result = asyncio.run(checkin_service.check_in_event(payload))
+
+    assert result["created"] is True
+    checkin_service.user_repo.get_user_by_linked_athlete_id.assert_awaited_once_with(
+        "SOVA-123"
+    )
+    inserted_doc = checkin_service.repo.insert_checkin.await_args.args[0]
+    assert inserted_doc["user_id"] == resolved_user_id
+
+
+def test_check_in_event_raises_not_found_for_unknown_qr_value() -> None:
+    checkin_service = _build_service()
+    payload = _build_payload(
+        {
+            "type_id": "event",
+            "event_id": "event-1",
+            "subevent_id": None,
+            "task_id": None,
+            "user_id": None,
+            "qr_value": "missing-athlete",
+            "checkin_time": datetime.now(tz=timezone.utc),
+            "method": "QR",
+            "by": "actor-1",
+            "meta": None,
+        }
+    )
+    checkin_service.user_repo.get_user_by_linked_athlete_id.return_value = None
+
+    async def _run():
+        await checkin_service.check_in_event(payload)
+
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(_run())
+
+    assert exc.value.status_code == status.HTTP_404_NOT_FOUND
+    assert exc.value.detail == "User was not found."
 
 
 def test_check_in_subevent_requires_main_event_entry() -> None:

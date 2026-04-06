@@ -60,6 +60,25 @@ def test_find_by_email_normalizes_id():
     assert isinstance(user["_id"], str)
 
 
+def test_get_user_by_linked_athlete_id_normalizes_id():
+    repository, collection = build_repo(UserRepository)
+    collection.find_one.return_value = {"_id": ObjectId(), "linked_athlete_id": "SOVA-1"}
+
+    user = run(repository.get_user_by_linked_athlete_id("SOVA-1"))
+
+    assert user["linked_athlete_id"] == "SOVA-1"
+    assert isinstance(user["_id"], str)
+
+
+def test_get_user_by_linked_athlete_id_blank_returns_none():
+    repository, collection = build_repo(UserRepository)
+
+    user = run(repository.get_user_by_linked_athlete_id("   "))
+
+    assert user is None
+    collection.find_one.assert_not_called()
+
+
 def test_user_has_role_true_when_document_found():
     repository, collection = build_repo(UserRepository)
     collection.find_one.return_value = {"_id": ObjectId()}
