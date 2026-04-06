@@ -2,12 +2,16 @@ from bson import ObjectId
 from data.support_message import SupportMessageSchema, SupportMessageUpdateSchema
 from dependencies import get_support_message_service
 from fastapi import APIRouter, Depends
+from routes.auth_routes import require_roles
 from services.support_message_service import SupportMessageService
 
 router = APIRouter(prefix="/support_messages", tags=["support_messages"])
 
+_admin = require_roles("admin")
+_admin_coordinator = require_roles("admin", "coordinator")
 
-@router.get("")
+
+@router.get("", dependencies=[Depends(_admin_coordinator)])
 async def list_messages(
     service: SupportMessageService = Depends(get_support_message_service),
 ):
@@ -24,7 +28,7 @@ async def create_message(
     return {"message": "Support message sent", "message_id": message_id}
 
 
-@router.put("/{message_id}")
+@router.put("/{message_id}", dependencies=[Depends(_admin_coordinator)])
 async def update_message(
     message_id: str,
     updates: SupportMessageUpdateSchema,
@@ -39,7 +43,7 @@ async def update_message(
     return {"warning": "No changes or message not found"}
 
 
-@router.delete("/{message_id}")
+@router.delete("/{message_id}", dependencies=[Depends(_admin)])
 async def delete_message(
     message_id: str,
     service: SupportMessageService = Depends(get_support_message_service),

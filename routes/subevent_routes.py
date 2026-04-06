@@ -4,9 +4,14 @@ from bson import ObjectId
 from data.subevent import SubeventSchema, SubeventUpdateSchema
 from dependencies import get_subevent_service
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from routes.auth_routes import get_current_user, require_roles
 from services.subevent_service import SubeventService
+from utils.scrub import scrub_participant
 
 router = APIRouter(prefix="/subevents", tags=["subevents"])
+
+_admin = require_roles("admin")
+_admin_coordinator = require_roles("admin", "coordinator")
 
 
 @router.get("")
@@ -15,7 +20,7 @@ async def list_subevents(service: SubeventService = Depends(get_subevent_service
     return {"subevents": subevents}
 
 
-@router.post("")
+@router.post("", dependencies=[Depends(_admin_coordinator)])
 async def create_subevent(
     subevent: SubeventSchema,
     service: SubeventService = Depends(get_subevent_service),
@@ -24,7 +29,7 @@ async def create_subevent(
     return {"message": "Subevent inserted successfully", "subevent_id": subevent_id}
 
 
-@router.put("/{subevent_id}")
+@router.put("/{subevent_id}", dependencies=[Depends(_admin_coordinator)])
 async def update_subevent(
     subevent_id: str,
     updates: SubeventUpdateSchema,
@@ -42,7 +47,7 @@ async def update_subevent(
     return {"message": f"Subevent {subevent_id} updated successfully"}
 
 
-@router.delete("/{subevent_id}")
+@router.delete("/{subevent_id}", dependencies=[Depends(_admin)])
 async def delete_subevent(
     subevent_id: str, service: SubeventService = Depends(get_subevent_service)
 ):
@@ -56,6 +61,7 @@ async def delete_subevent(
         )
     return {"message": f"Subevent {subevent_id} deleted successfully"}
 
+
 @router.get("/{subevent_id}/participants")
 async def get_subevent_participants(
     subevent_id: str,
@@ -64,17 +70,9 @@ async def get_subevent_participants(
     limit: Optional[int] = Query(None, gt=0),
     search: Optional[str] = Query(None),
     service: SubeventService = Depends(get_subevent_service),
+    current_user: dict = Depends(get_current_user),
 ):
-    # requester_role = request.headers.get("x-user-role")
-    # if requester_role not in ALLOWED_PARTICIPANT_ROLES:
-    #     raise HTTPException(
-    #         status_code=403,
-    #         detail={
-    #             "error": {
-    #                 "code": "FORBIDDEN",
-    #                 "message": "Insufficient permissions to view event participants",
-    #             }
-    #         },
-    #     )
-
-    return await service.get_subevent_participants(subevent_id, status, limit, search)
+    result = await service.get_subevent_participants(subevent_id, status, limit, search)
+    role = current_user.get("role", "")
+    result["items"] = [scrub_participant(p, role) for p in result.get("items", [])]
+    return result

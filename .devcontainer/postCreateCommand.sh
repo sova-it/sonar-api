@@ -16,3 +16,5 @@ elif command -v pip >/dev/null 2>&1; then
 else
     echo "pip not found; skipping requirements.txt installation."
 fi
+
+pip install -r requirements.txt

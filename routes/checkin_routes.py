@@ -3,19 +3,24 @@ from data.checkin import AthleteCheckinSchema, CheckinSchema, CheckoutSchema
 from dependencies import get_checkin_service
 from fastapi import APIRouter, Depends, Header, status
 from fastapi.responses import JSONResponse
+from routes.auth_routes import require_roles
 from services.checkin_service import CheckinService
 from typing import Optional
 
 router = APIRouter()
 
+_admin = require_roles("admin")
+_admin_coordinator = require_roles("admin", "coordinator")
+_admin_coordinator_volunteer = require_roles("admin", "coordinator", "volunteer")
 
-@router.get("/checkins")
+
+@router.get("/checkins", dependencies=[Depends(_admin_coordinator)])
 async def list_checkins(service: CheckinService = Depends(get_checkin_service)):
     checkins = await service.list_checkins()
     return {"checkins": checkins}
 
 
-@router.post("/checkins", deprecated=True)
+@router.post("/checkins", deprecated=True, dependencies=[Depends(_admin_coordinator)])
 async def create_checkin(
     payload: CheckinSchema, service: CheckinService = Depends(get_checkin_service)
 ):
@@ -23,7 +28,7 @@ async def create_checkin(
     return {"message": "Check-in recorded", "checkin_id": checkin_id}
 
 
-@router.put("/checkins/{checkin_id}")
+@router.put("/checkins/{checkin_id}", dependencies=[Depends(_admin_coordinator)])
 async def update_checkin(
     checkin_id: str,
     updates: CheckoutSchema,
@@ -38,7 +43,7 @@ async def update_checkin(
     return {"warning": "No changes made or check-in not found"}
 
 
-@router.delete("/checkins/{checkin_id}")
+@router.delete("/checkins/{checkin_id}", dependencies=[Depends(_admin)])
 async def delete_checkin(
     checkin_id: str, service: CheckinService = Depends(get_checkin_service)
 ):
@@ -51,7 +56,7 @@ async def delete_checkin(
     return {"error": "Check-in not found"}
 
 
-@router.post("/checkins/event")
+@router.post("/checkins/event", dependencies=[Depends(_admin_coordinator_volunteer)])
 async def event_check_in(
     payload: CheckinSchema, service: CheckinService = Depends(get_checkin_service)
 ):
@@ -61,7 +66,6 @@ async def event_check_in(
             status_code=status.HTTP_200_OK,
             content={"message": result.get("message", "User already checked in.")},
         )
-
     return JSONResponse(
         status_code=status.HTTP_201_CREATED,
         content={
@@ -71,7 +75,7 @@ async def event_check_in(
     )
 
 
-@router.post("/checkins/subevent")
+@router.post("/checkins/subevent", dependencies=[Depends(_admin_coordinator_volunteer)])
 async def subevent_check_in(
     payload: CheckinSchema, service: CheckinService = Depends(get_checkin_service)
 ):
@@ -81,7 +85,6 @@ async def subevent_check_in(
             status_code=status.HTTP_200_OK,
             content={"message": result.get("message", "User already checked in.")},
         )
-
     return JSONResponse(
         status_code=status.HTTP_201_CREATED,
         content={
@@ -97,30 +100,9 @@ async def athlete_event_check_in(
     service: CheckinService = Depends(get_checkin_service),
     idempotency_key: Optional[str] = Header(None, alias="Idempotency-Key"),
 ):
-    """
-    Check in an athlete to an event using their bib QR code.
-    
-    Headers:
-    - Idempotency-Key: Optional UUID to prevent duplicate check-ins
-    - Authorization: Bearer token (TODO: implement auth)
-    
-    Returns:
-    - 201 Created: New check-in created
-    - 200 OK: Athlete already checked in (idempotent)
-    - 400 Bad Request: Bib number mismatch
-    - 403 Forbidden: Not an athlete, insufficient permissions, or event closed
-    - 404 Not Found: Athlete or event not found
-    - 409 Conflict: Athlete not registered for event
-    """
     result = await service.athlete_check_in_event(payload, idempotency_key)
-    
-    # Determine status code based on whether it was created or already existed
     status_code = status.HTTP_201_CREATED if "has been created" in result["message"] else status.HTTP_200_OK
-    
-    return JSONResponse(
-        status_code=status_code,
-        content=result,
-    )
+    return JSONResponse(status_code=status_code, content=result)
 
 
 @router.post("/checkins/athlete/subevent")
@@ -129,28 +111,6 @@ async def athlete_subevent_check_in(
     service: CheckinService = Depends(get_checkin_service),
     idempotency_key: Optional[str] = Header(None, alias="Idempotency-Key"),
 ):
-    """
-    Check in an athlete to a subevent using their bib QR code.
-    
-    Headers:
-    - Idempotency-Key: Optional UUID to prevent duplicate check-ins
-    - Authorization: Bearer token (TODO: implement auth)
-    
-    Returns:
-    - 201 Created: New check-in created
-    - 200 OK: Athlete already checked in (idempotent)
-    - 400 Bad Request: Bib number mismatch
-    - 403 Forbidden: Not an athlete, insufficient permissions, or subevent closed
-    - 404 Not Found: Athlete or subevent not found
-    - 409 Conflict: Athlete not registered for subevent
-    - 412 Precondition Failed: Athlete not checked in to main event
-    """
     result = await service.athlete_check_in_subevent(payload, idempotency_key)
-    
-    # Determine status code based on whether it was created or already existed
     status_code = status.HTTP_201_CREATED if "has been created" in result["message"] else status.HTTP_200_OK
-    
-    return JSONResponse(
-        status_code=status_code,
-        content=result,
-    )
+    return JSONResponse(status_code=status_code, content=result)

@@ -5,16 +5,18 @@ from data.volunteer_task_assignment import (
 )
 from dependencies import get_volunteer_task_assignment_service
 from fastapi import APIRouter, Depends
-from services.volunteer_task_assignment_service import (
-    VolunteerTaskAssignmentService,
-)
+from routes.auth_routes import require_roles
+from services.volunteer_task_assignment_service import VolunteerTaskAssignmentService
 
 router = APIRouter(
     prefix="/volunteer_task_assignment", tags=["volunteer_task_assignment"]
 )
 
+_admin = require_roles("admin")
+_admin_coordinator = require_roles("admin", "coordinator")
 
-@router.get("")
+
+@router.get("", dependencies=[Depends(_admin_coordinator)])
 async def list_assignments(
     service: VolunteerTaskAssignmentService = Depends(
         get_volunteer_task_assignment_service
@@ -24,7 +26,7 @@ async def list_assignments(
     return {"assignments": assignments}
 
 
-@router.post("")
+@router.post("", dependencies=[Depends(_admin_coordinator)])
 async def create_assignment(
     data: VolunteerTaskAssignmentSchema,
     service: VolunteerTaskAssignmentService = Depends(
@@ -35,7 +37,7 @@ async def create_assignment(
     return {"message": "Assignment created", "assignment_id": assignment_id}
 
 
-@router.put("/{assignment_id}")
+@router.put("/{assignment_id}", dependencies=[Depends(_admin_coordinator)])
 async def update_assignment(
     assignment_id: str,
     updates: VolunteerTaskAssignmentUpdateSchema,
@@ -52,7 +54,7 @@ async def update_assignment(
     return {"warning": "No changes or assignment not found"}
 
 
-@router.delete("/{assignment_id}")
+@router.delete("/{assignment_id}", dependencies=[Depends(_admin)])
 async def delete_assignment(
     assignment_id: str,
     service: VolunteerTaskAssignmentService = Depends(

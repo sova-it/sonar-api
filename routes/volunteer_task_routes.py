@@ -2,9 +2,13 @@ from bson import ObjectId
 from data.volunteer_task import VolunteerTaskSchema, VolunteerTaskUpdateSchema
 from dependencies import get_volunteer_task_service
 from fastapi import APIRouter, Depends
+from routes.auth_routes import require_roles
 from services.volunteer_task_service import VolunteerTaskService
 
 router = APIRouter(prefix="/volunteer_tasks", tags=["volunteer_tasks"])
+
+_admin = require_roles("admin")
+_admin_coordinator = require_roles("admin", "coordinator")
 
 
 @router.get("")
@@ -15,7 +19,7 @@ async def list_volunteer_tasks(
     return {"volunteer_tasks": tasks}
 
 
-@router.post("")
+@router.post("", dependencies=[Depends(_admin_coordinator)])
 async def create_task(
     task: VolunteerTaskSchema,
     service: VolunteerTaskService = Depends(get_volunteer_task_service),
@@ -24,7 +28,7 @@ async def create_task(
     return {"message": "Volunteer task created", "task_id": task_id}
 
 
-@router.put("/{task_id}")
+@router.put("/{task_id}", dependencies=[Depends(_admin_coordinator)])
 async def update_task(
     task_id: str,
     updates: VolunteerTaskUpdateSchema,
@@ -39,7 +43,7 @@ async def update_task(
     return {"warning": "No changes or task not found"}
 
 
-@router.delete("/{task_id}")
+@router.delete("/{task_id}", dependencies=[Depends(_admin)])
 async def delete_task(
     task_id: str, service: VolunteerTaskService = Depends(get_volunteer_task_service)
 ):

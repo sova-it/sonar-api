@@ -3,16 +3,15 @@ from typing import Optional
 from bson import ObjectId
 from data.event import EventSchema, EventUpdateSchema
 from dependencies import get_event_service
-from enums import UserRole
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from routes.auth_routes import get_current_user, require_roles
 from services.event_service import EventService
+from utils.scrub import scrub_participant
 
 router = APIRouter(prefix="/events", tags=["events"])
-ALLOWED_PARTICIPANT_ROLES = {
-    UserRole.ADMIN,
-    UserRole.COORDINATOR,
-    UserRole.EVENT_STAFF,
-}
+
+_admin = require_roles("admin")
+_admin_coordinator = require_roles("admin", "coordinator")
 
 
 @router.get("")
@@ -21,7 +20,7 @@ async def list_events(service: EventService = Depends(get_event_service)):
     return {"events": events}
 
 
-@router.post("")
+@router.post("", dependencies=[Depends(_admin_coordinator)])
 async def create_event(
     event: EventSchema, service: EventService = Depends(get_event_service)
 ):
@@ -29,7 +28,7 @@ async def create_event(
     return {"message": "Event inserted successfully", "event_id": event_id}
 
 
-@router.put("/{event_id}")
+@router.put("/{event_id}", dependencies=[Depends(_admin_coordinator)])
 async def update_event(
     event_id: str,
     updates: EventUpdateSchema,
@@ -47,7 +46,7 @@ async def update_event(
     return {"message": f"Event {event_id} updated successfully"}
 
 
-@router.delete("/{event_id}")
+@router.delete("/{event_id}", dependencies=[Depends(_admin)])
 async def delete_event(
     event_id: str, service: EventService = Depends(get_event_service)
 ):
@@ -70,17 +69,9 @@ async def get_event_participants(
     limit: Optional[int] = Query(None, gt=0),
     search: Optional[str] = Query(None),
     service: EventService = Depends(get_event_service),
+    current_user: dict = Depends(get_current_user),
 ):
-    # requester_role = request.headers.get("x-user-role")
-    # if requester_role not in ALLOWED_PARTICIPANT_ROLES:
-    #     raise HTTPException(
-    #         status_code=403,
-    #         detail={
-    #             "error": {
-    #                 "code": "FORBIDDEN",
-    #                 "message": "Insufficient permissions to view event participants",
-    #             }
-    #         },
-    #     )
-
-    return await service.get_event_participants(event_id, status, limit, search)
+    result = await service.get_event_participants(event_id, status, limit, search)
+    role = current_user.get("role", "")
+    result["items"] = [scrub_participant(p, role) for p in result.get("items", [])]
+    return result

@@ -1,20 +1,25 @@
 from bson import ObjectId
 from data.score import AthleteScoreEntrySchema, ScoreSchema, ScoreUpdateSchema
 from dependencies import get_score_service
-from fastapi import APIRouter, Depends, HTTPException, status, Response
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.responses import JSONResponse
+from routes.auth_routes import require_roles
 from services.score_service import ScoreService
 
 router = APIRouter(prefix="/scores", tags=["scores"])
 
+_admin = require_roles("admin")
+_admin_coordinator = require_roles("admin", "coordinator")
+_admin_coordinator_volunteer = require_roles("admin", "coordinator", "volunteer")
 
-@router.get("")
+
+@router.get("", dependencies=[Depends(_admin_coordinator)])
 async def list_scores(service: ScoreService = Depends(get_score_service)):
     scores = await service.list_scores()
     return {"scores": scores}
 
 
-@router.post("")
+@router.post("", dependencies=[Depends(_admin_coordinator)])
 async def create_score(
     score: ScoreSchema, service: ScoreService = Depends(get_score_service)
 ):
@@ -22,7 +27,7 @@ async def create_score(
     return {"message": "Score inserted successfully", "score_id": score_id}
 
 
-@router.put("/{score_id}")
+@router.put("/{score_id}", dependencies=[Depends(_admin_coordinator)])
 async def update_score(
     score_id: str,
     updates: ScoreUpdateSchema,
@@ -40,7 +45,7 @@ async def update_score(
     return {"message": f"Score {score_id} updated successfully"}
 
 
-@router.delete("/{score_id}")
+@router.delete("/{score_id}", dependencies=[Depends(_admin)])
 async def delete_score(
     score_id: str, service: ScoreService = Depends(get_score_service)
 ):
@@ -55,18 +60,13 @@ async def delete_score(
     return {"message": f"Score {score_id} deleted successfully"}
 
 
-@router.post("/athlete")
+@router.post("/athlete", dependencies=[Depends(_admin_coordinator_volunteer)])
 async def enter_athlete_score(
     response: Response,
     payload: AthleteScoreEntrySchema,
     service: ScoreService = Depends(get_score_service),
-    
 ):
-
     result = await service.enter_athlete_score(payload)
-    
-    # Determine status code based on whether it was created or updated
     status_code = status.HTTP_201_CREATED if result.get("created") else status.HTTP_200_OK
     response.status_code = status_code
-    
     return result
