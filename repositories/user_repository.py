@@ -17,7 +17,7 @@ class UserRepository:
         if isinstance(value, list):
             return [self._sanitize(v) for v in value]
         return value
-
+   
     async def list_users(self) -> Sequence[Mapping[str, Any]]:
         cursor = self._collection.find()
         return [self._sanitize({**doc, "_id": str(doc["_id"])}) async for doc in cursor]

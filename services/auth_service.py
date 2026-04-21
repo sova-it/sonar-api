@@ -204,7 +204,7 @@ class AuthService:
         user_response = UserResponse(
             id=user_id,
             email=user.get("email"),
-            name=user.get("name") or f"{user.get('first_name', '')} {user.get('last_name', '')}".strip() or "User",
+            name=user.get("name") or "User",
             role=user.get("role", "user"),
             created_at=(
                 user.get("created_at").isoformat()
