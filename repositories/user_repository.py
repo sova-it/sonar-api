@@ -1,6 +1,6 @@
 import re
 from typing import Any, Iterable, Mapping, Sequence
-
+import math
 from bson import ObjectId
 from repositories.base import DatabaseProtocol
 
@@ -8,10 +8,19 @@ from repositories.base import DatabaseProtocol
 class UserRepository:
     def __init__(self, db: DatabaseProtocol) -> None:
         self._collection = db["users"]
+    
+    def _sanitize(self,value: Any) -> Any:
+        if isinstance(value, float) and (math.isnan(value) or math.isinf(value)):
+            return None
+        if isinstance(value, dict):
+            return {k: self._sanitize(v) for k, v in value.items()}
+        if isinstance(value, list):
+            return [self._sanitize(v) for v in value]
+        return value
 
     async def list_users(self) -> Sequence[Mapping[str, Any]]:
         cursor = self._collection.find()
-        return [{**doc, "_id": str(doc["_id"])} async for doc in cursor]
+        return [self._sanitize({**doc, "_id": str(doc["_id"])}) async for doc in cursor]
 
     async def get_user(self, user_id: str) -> Mapping[str, Any] | None:
         if not ObjectId.is_valid(user_id):
