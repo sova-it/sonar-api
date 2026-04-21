@@ -11,6 +11,14 @@ router = APIRouter(prefix="/users", tags=["users"])
 _admin = require_roles("admin")
 _admin_coordinator = require_roles("admin", "coordinator")
 
+@router.get("")
+async def list_users(
+    service: UserService = Depends(get_user_service),
+    current_user: dict = Depends(_admin_coordinator),
+):
+    users = await service.list_users()
+    return {"users": [scrub_user(u, current_user.get("role", "")) for u in users]}
+
 
 @router.get("/{user_id}")
 async def get_user(
