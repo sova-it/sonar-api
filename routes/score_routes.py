@@ -13,7 +13,7 @@ _admin_coordinator = require_roles("admin", "coordinator")
 _admin_coordinator_volunteer = require_roles("admin", "coordinator", "volunteer")
 
 
-@router.get("", dependencies=[Depends(_admin_coordinator)])
+@router.get("")
 async def list_scores(service: ScoreService = Depends(get_score_service)):
     scores = await service.list_scores()
     return {"scores": scores}

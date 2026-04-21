@@ -72,7 +72,9 @@ class AuthService:
             email=user.get("email"),
             name=user.get("name") or f"{user.get('first_name', '')} {user.get('last_name', '')}".strip(),
             role=user.get("role", "user"),
-            created_at=user.get("created_at", datetime.utcnow().isoformat()) if isinstance(user.get("created_at"), str) else (user.get("created_at") or datetime.utcnow()).isoformat()
+            created_at=user.get("created_at", datetime.utcnow().isoformat()) if isinstance(user.get("created_at"), str) else (user.get("created_at") or datetime.utcnow()).isoformat(),
+            phone=user.get("phone", ""),
+            pronouns=user.get("pronouns", "")
         )
 
         expires_in = int((expires_at - datetime.utcnow()).total_seconds())
@@ -170,3 +172,53 @@ class AuthService:
             )
 
         return user
+
+    async def _get_user_from_qr_value(self, qr_value: str):
+        identifier = qr_value.strip()
+        if not identifier:
+            return None
+
+        user = await self.user_repo.get_user(identifier)
+        if user:
+            return user
+
+        return await self.user_repo.get_user_by_linked_athlete_id(identifier)
+    
+    async def qr_login(self, data, ip_address=None, user_agent=None):
+        user = await self._get_user_from_qr_value(data.qr_value)
+
+        if not user:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="User not found"
+            )
+
+        user_id = user.get("_id")
+
+        session_token, expires_at = await SessionManager.create_session(
+            user_id=user_id,
+            ip_address=ip_address,
+            user_agent=user_agent
+        )
+
+        user_response = UserResponse(
+            id=user_id,
+            email=user.get("email"),
+            name=user.get("name") or f"{user.get('first_name', '')} {user.get('last_name', '')}".strip() or "User",
+            role=user.get("role", "user"),
+            created_at=(
+                user.get("created_at").isoformat()
+                if hasattr(user.get("created_at"), "isoformat")
+                else str(user.get("created_at"))
+            ),
+            phone=user.get("phone", ""),
+            pronouns=user.get("pronouns", "")
+        )
+
+        expires_in = int((expires_at - datetime.utcnow()).total_seconds())
+
+        return LoginResponse(
+            session_token=session_token,
+            user=user_response,
+            expires_in=expires_in
+        )

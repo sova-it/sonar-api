@@ -9,6 +9,7 @@ from config import API_URL
 
 from routes.auth_routes import router as auth_router, get_current_user
 from routes.checkin_routes import router as checkin_router
+from routes.public_routes import router as public_router
 from routes.event_routes import router as event_router
 from routes.notification_routes import router as notification_router
 from routes.score_routes import router as score_router
@@ -47,13 +48,14 @@ protected = [Depends(get_current_user)]
 app.include_router(user_router, dependencies=protected)
 app.include_router(event_router, dependencies=protected)
 app.include_router(subevent_router, dependencies=protected)
-app.include_router(score_router, dependencies=protected)
+app.include_router(score_router)
 app.include_router(volunteer_task_router, dependencies=protected)
 app.include_router(volunteer_task_assignment_router, dependencies=protected)
 app.include_router(checkin_router, dependencies=protected)
 app.include_router(support_router, dependencies=protected)
 app.include_router(notification_router, dependencies=protected)
 app.include_router(auth_router)
+app.include_router(public_router)
 
 
 @app.get("/docs", dependencies=protected, include_in_schema=False)

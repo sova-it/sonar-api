@@ -1,4 +1,4 @@
-from data.auth import LoginSchema, UserRegister, LoginResponse, MessageResponse
+from data.auth import LoginSchema, QRLoginSchema, UserRegister, LoginResponse, MessageResponse
 from dependencies import get_auth_service
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
@@ -23,6 +23,18 @@ async def login_user(
         ip_address=request.client.host if request.client else None,
         user_agent=request.headers.get("user-agent")
         )
+    
+@router.post("/qr-login")
+async def qr_login(
+    data: QRLoginSchema,
+    request: Request,
+    service: AuthService = Depends(get_auth_service),
+):
+    return await service.qr_login(
+        data,
+        ip_address=request.client.host if request.client else None,
+        user_agent=request.headers.get("user-agent"),
+    )
 
 @router.post("/logout", response_model=MessageResponse)
 async def logout_user(
