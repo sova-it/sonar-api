@@ -1,0 +1,167 @@
+# =============================================================================
+# SONAR API — Build & Push to Azure Container Registry
+# =============================================================================
+#
+# PURPOSE:
+#   Builds the Docker image for the Sonar FastAPI backend and pushes it to an
+#   Azure Container Registry (ACR) on every push to main and on version tags.
+#
+# HANDOFF CHECKLIST — complete these steps before this pipeline will work:
+#
+#   1. CREATE AN AZURE CONTAINER REGISTRY
+#      - In the Azure Portal (or via CLI): create an ACR in your resource group.
+#        az acr create --name <registry-name> --resource-group <rg> --sku Basic
+#      - Note the login server, e.g. sonarapi.azurecr.io
+#
+#   2. CREATE A SERVICE PRINCIPAL FOR CI (recommended over admin credentials)
+#        az ad sp create-for-rbac \
+#          --name "sonar-api-github-ci" \
+#          --role AcrPush \
+#          --scopes /subscriptions/<sub-id>/resourceGroups/<rg>/providers/Microsoft.ContainerRegistry/registries/<registry-name> \
+#          --sdk-auth
+#      - This prints a JSON object. Save it — you'll need clientId and clientSecret below.
+#      - Alternatively, enable the ACR admin user in the Portal and use those
+#        credentials, but a service principal is preferred for security.
+#
+#   3. ADD GITHUB SECRETS
+#      In the repo → Settings → Secrets and variables → Actions, add:
+#
+#      Secret name              Value
+#      ───────────────────────  ──────────────────────────────────────────────
+#      ACR_LOGIN_SERVER         sonarapi.azurecr.io  (your registry login server)
+#      ACR_USERNAME             <service principal clientId, or ACR admin username>
+#      ACR_PASSWORD             <service principal clientSecret, or ACR admin password>
+#
+#   4. (OPTIONAL) OIDC / FEDERATED IDENTITY — zero long-lived secrets
+#      If your team prefers not to store a password secret, configure Workload
+#      Identity Federation between GitHub Actions and Azure AD, then replace the
+#      'docker/login-action' step with the official 'azure/login' + OIDC flow.
+#      See: https://learn.microsoft.com/azure/developer/github/connect-from-azure
+#
+#   5. IMAGE NAME
+#      Set the IMAGE_NAME env var below to match your ACR repository name.
+#      Convention: <registry-login-server>/<app-name>
+#      e.g.  sonarapi.azurecr.io/sonar-api
+#
+#   6. DEPLOYMENT (not included here — add a job when ready)
+#      After a successful push you will likely want to deploy. Common targets:
+#        - Azure Container Apps: use `azure/container-apps-deploy-action`
+#        - Azure App Service:    use `azure/webapps-deploy`
+#        - AKS:                  update the image tag in your Helm values / k8s manifests
+#      Deployment credentials (service principal or managed identity) must be
+#      added as separate secrets if different from the ACR push credentials.
+#
+# =============================================================================
+
+name: Build and Push to ACR
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      # Triggers on semantic version tags, e.g. v1.2.3
+      - "v*.*.*"
+  # Remove the comment below to also run a build (no push) on pull requests
+  # pull_request:
+  #   branches:
+  #     - main
+
+env:
+  # TODO: Update this to your full ACR image path, e.g. sonarapi.azurecr.io/sonar-api
+  IMAGE_NAME: ${{ secrets.ACR_LOGIN_SERVER }}/sonar-api
+
+jobs:
+  build-and-push:
+    name: Build & Push Docker Image
+    runs-on: ubuntu-latest
+
+    steps:
+      # ── 1. Check out source code ──────────────────────────────────────────
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # ── 2. Derive image tags ───────────────────────────────────────────────
+      # We tag every build with the short commit SHA for traceability.
+      # Pushes to main also get the 'latest' tag.
+      # Version tags (v1.2.3) additionally produce a clean semver tag.
+      - name: Compute image tags
+        id: tags
+        run: |
+          SHA_TAG="${{ env.IMAGE_NAME }}:${{ github.sha }}"
+          TAGS="$SHA_TAG"
+
+          if [[ "${{ github.ref }}" == "refs/heads/main" ]]; then
+            TAGS="$TAGS,${{ env.IMAGE_NAME }}:latest"
+          fi
+
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF#refs/tags/}"
+            TAGS="$TAGS,${{ env.IMAGE_NAME }}:${VERSION}"
+          fi
+
+          echo "tags=$TAGS" >> "$GITHUB_OUTPUT"
+          echo "Built tag list: $TAGS"
+
+      # ── 3. Log in to Azure Container Registry ────────────────────────────
+      # Uses the ACR_USERNAME / ACR_PASSWORD secrets added in step 3 above.
+      # If you switch to OIDC, replace this step with azure/login and remove
+      # the username/password secrets.
+      - name: Log in to Azure Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ secrets.ACR_LOGIN_SERVER }}
+          username: ${{ secrets.ACR_USERNAME }}
+          password: ${{ secrets.ACR_PASSWORD }}
+
+      # ── 4. Set up Docker Buildx ───────────────────────────────────────────
+      # Buildx enables layer caching and multi-platform builds if needed later.
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      # ── 5. Build and push ─────────────────────────────────────────────────
+      # The Dockerfile at the repo root targets python:3.13-slim and exposes
+      # port 8000. Build args or --build-arg flags can be added here if the
+      # app ever needs build-time configuration (e.g. environment tier).
+      - name: Build and push image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          tags: ${{ steps.tags.outputs.tags }}
+          # Layer cache stored in the GitHub Actions cache to speed up rebuilds.
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # ── 6. Print image digest ─────────────────────────────────────────────
+      # Useful for auditing exactly which image was pushed in a given run.
+      - name: Print image digest
+        run: echo "Pushed image digest — ${{ steps.build.outputs.digest }}"
+
+  # ── PLACEHOLDER: Deploy job ──────────────────────────────────────────────
+  # Uncomment and fill in this job when you are ready to wire up deployment.
+  # It depends on build-and-push so it only runs after a successful push.
+  #
+  # deploy:
+  #   name: Deploy to Azure
+  #   needs: build-and-push
+  #   runs-on: ubuntu-latest
+  #   environment: production   # links to a GitHub Environment for approval gates
+  #
+  #   steps:
+  #     - name: Log in to Azure
+  #       uses: azure/login@v1
+  #       with:
+  #         creds: ${{ secrets.AZURE_CREDENTIALS }}
+  #         # AZURE_CREDENTIALS = the JSON output from `az ad sp create-for-rbac --sdk-auth`
+  #         # Store it as a single secret in GitHub.
+  #
+  #     - name: Deploy to Container Apps
+  #       uses: azure/container-apps-deploy-action@v1
+  #       with:
+  #         appSourcePath: ${{ github.workspace }}
+  #         acrName: <your-acr-name>          # e.g. sonarapi
+  #         containerAppName: sonar-api
+  #         resourceGroup: <your-resource-group>
+  #         imageToDeploy: ${{ env.IMAGE_NAME }}:${{ github.sha }}
